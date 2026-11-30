@@ -39,7 +39,11 @@ const state = {
   // Tab 5: arc42 Docs state
   activeDocIndex: 0,
   selectedDocIds: new Set(),
-  dirHandle: null
+  dirHandle: null,
+
+  // Tab 6: Audit & LLM Refactor Prompt Builder state
+  selectedFindingIds: new Set(),
+  refactorManifest: null
 };
 
 const CATEGORY_COLORS = {
@@ -1443,15 +1447,136 @@ function downloadSelectedDocsMarkdown() {
 }
 
 // ============================================================================
-// TAB 6: DUAL-AXIS HUMAN AUDIT & FINDINGS (STRUCTURAL vs. SEMANTIC @arch)
+// TAB 6: DUAL-AXIS HUMAN AUDIT, REFACTOR MANIFEST & STANDALONE LLM PROMPT BUILDER
 // ============================================================================
+
+function getActiveRefactorManifest() {
+  if (window.RefactorPromptBuilder) {
+    state.refactorManifest = state.data.refactorManifest && (state.data.refactorManifest.findings || []).length === (state.data.findings || []).length
+      ? state.data.refactorManifest
+      : window.RefactorPromptBuilder.buildRefactorManifest(state.data);
+  }
+  return state.refactorManifest || { findings: [], batches: [], totals: {} };
+}
+
+function updateSelectedFindingsCounter() {
+  const badge = document.getElementById('audit-selected-count');
+  if (badge) badge.textContent = `${state.selectedFindingIds.size} selecionado(s)`;
+}
+
+function toggleFindingSelection(findingId, checked) {
+  if (checked) state.selectedFindingIds.add(findingId);
+  else state.selectedFindingIds.delete(findingId);
+  updateSelectedFindingsCounter();
+  const panel = document.getElementById('refactor-prompt-panel');
+  if (panel && panel.style.display !== 'none') {
+    refreshRefactorPromptOutput();
+  }
+}
+
+function selectFindingsPreset(preset) {
+  const manifest = getActiveRefactorManifest();
+  const items = manifest.findings || [];
+  state.selectedFindingIds.clear();
+
+  for (const f of items) {
+    if (preset === 'all') state.selectedFindingIds.add(f.id);
+    else if (preset === 'errors' && f.severity === 'error') state.selectedFindingIds.add(f.id);
+    else if (preset === 'warnings' && f.severity === 'warning') state.selectedFindingIds.add(f.id);
+    else if (preset === 'wave0' && f.wave === 0) state.selectedFindingIds.add(f.id);
+    else if (preset === 'wave1' && f.wave === 1) state.selectedFindingIds.add(f.id);
+    else if (preset === 'wave2' && f.wave === 2) state.selectedFindingIds.add(f.id);
+    else if (preset === 'wave3' && f.wave === 3) state.selectedFindingIds.add(f.id);
+  }
+
+  renderAuditTab();
+  const panel = document.getElementById('refactor-prompt-panel');
+  if (panel && panel.style.display !== 'none') {
+    refreshRefactorPromptOutput();
+  }
+}
+
+function refreshRefactorPromptOutput() {
+  const out = document.getElementById('refactor-prompt-output');
+  if (!out || !window.RefactorPromptBuilder) return;
+  const manifest = getActiveRefactorManifest();
+  const selectedIds = Array.from(state.selectedFindingIds);
+  out.value = window.RefactorPromptBuilder.buildLlmPrompt(manifest, selectedIds);
+}
+
+function openRefactorPromptPanel() {
+  if (state.selectedFindingIds.size === 0) {
+    const manifest = getActiveRefactorManifest();
+    const defaults = (manifest.findings || []).filter((f) => f.severity === 'error' || f.severity === 'warning');
+    const toSelect = defaults.length > 0 ? defaults : (manifest.findings || []);
+    toSelect.forEach((f) => state.selectedFindingIds.add(f.id));
+    renderAuditTab();
+  }
+  const panel = document.getElementById('refactor-prompt-panel');
+  if (panel) panel.style.display = 'block';
+  refreshRefactorPromptOutput();
+}
+
+function closeRefactorPromptPanel() {
+  const panel = document.getElementById('refactor-prompt-panel');
+  if (panel) panel.style.display = 'none';
+}
+
+async function copyRefactorPrompt() {
+  const out = document.getElementById('refactor-prompt-output');
+  const btn = document.getElementById('btn-copy-llm-prompt');
+  if (!out) return;
+  try {
+    await navigator.clipboard.writeText(out.value);
+    if (btn) {
+      btn.textContent = '✅ Prompt Copiado!';
+      setTimeout(() => { btn.textContent = '📋 Copiar Prompt'; }, 2000);
+    }
+  } catch (e) {
+    out.select();
+    document.execCommand('copy');
+  }
+}
+
+function downloadRefactorPromptMd() {
+  const out = document.getElementById('refactor-prompt-output');
+  if (!out) return;
+  const repoName = (state.data.summary && state.data.summary.repoName) || 'repositorio';
+  const blob = new Blob([out.value], { type: 'text/markdown;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${repoName}-refactor-prompt.md`;
+  a.click();
+}
+
+function downloadRefactorManifestJson() {
+  const manifest = getActiveRefactorManifest();
+  const repoName = (state.data.summary && state.data.summary.repoName) || 'repositorio';
+  let payload = manifest;
+  if (state.selectedFindingIds.size > 0 && window.RefactorPromptBuilder) {
+    const selectedFindings = (manifest.findings || []).filter((f) => state.selectedFindingIds.has(f.id));
+    payload = window.RefactorPromptBuilder.buildRefactorManifest({
+      summary: state.data.summary,
+      nodes: state.data.nodes,
+      edges: state.data.edges,
+      findings: selectedFindings
+    });
+  }
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${repoName}-refactor-manifest.json`;
+  a.click();
+}
 
 function renderAuditTab() {
   const container = document.getElementById('audit-cards-grid');
-  const findings = state.data.findings || [];
+  const manifest = getActiveRefactorManifest();
+  const findings = manifest.findings || [];
 
   const structuralFindings = findings.filter((f) => f.axis !== 'semantic');
   const semanticFindings = findings.filter((f) => f.axis === 'semantic');
+  updateSelectedFindingsCounter();
 
   const checklistCard = `
     <div class="entity-card" style="grid-column: 1 / -1;">
@@ -1470,6 +1595,12 @@ function renderAuditTab() {
     </div>
   `;
 
+  const zoneColors = {
+    GREEN: '#10b981',
+    YELLOW: '#f59e0b',
+    RED: '#f43f5e'
+  };
+
   const renderAxisBlock = (title, subtitle, badgeColor, items) => {
     const errs = items.filter((i) => i.severity === 'error').length;
     const warns = items.filter((i) => i.severity === 'warning').length;
@@ -1478,16 +1609,31 @@ function renderAuditTab() {
 
     const itemsHtml = items.length === 0
       ? `<div style="padding:12px; color:#34d399; font-size:13px;">🎉 Nenhum apontamento detectado neste eixo!</div>`
-      : items.map((f) => `
-          <div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
-              <strong>${f.severity === 'error' ? '❌' : f.severity === 'warning' ? '⚠️' : 'ℹ️'} ${escapeHtml(f.category)}: ${escapeHtml(f.target)}</strong>
-              <span class="badge ${f.severity === 'error' ? 'badge-db' : 'badge-class'}">${escapeHtml(f.severity.toUpperCase())}</span>
+      : items.map((f) => {
+          const checked = state.selectedFindingIds.has(f.id) ? 'checked' : '';
+          const zColor = (f.autonomy && zoneColors[f.autonomy.zone]) || '#94a3b8';
+          const blastCount = f.blastRadius ? f.blastRadius.inDegree : 0;
+          const covLabel = f.blastRadius && f.blastRadius.hasTestCoverage ? '🧪 Com teste' : '⚠️ Sem teste';
+          return `
+            <div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px;">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:4px;">
+                <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer; flex:1;">
+                  <input type="checkbox" style="margin-top:3px;" ${checked} onchange="toggleFindingSelection('${escapeHtml(f.id)}', this.checked)" />
+                  <span><strong>${f.severity === 'error' ? '❌' : f.severity === 'warning' ? '⚠️' : 'ℹ️'} ${escapeHtml(f.category)}: ${escapeHtml(f.target)}</strong></span>
+                </label>
+                <div style="display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end;">
+                  <span class="badge badge-screen" title="Onda de Risco">${escapeHtml(f.waveId || 'W0')}</span>
+                  <span class="badge" style="border:1px solid ${zColor}; color:${zColor};" title="${escapeHtml((f.autonomy && f.autonomy.reason) || '')}">${escapeHtml((f.autonomy && f.autonomy.zone) || 'GREEN')}</span>
+                  <span class="badge ${f.severity === 'error' ? 'badge-db' : 'badge-class'}">${escapeHtml(f.severity.toUpperCase())}</span>
+                </div>
+              </div>
+              <div class="file-loc" style="margin-bottom:4px; padding-left:22px;">
+                📍 ${escapeHtml(f.file)}:${f.line} · 💥 Blast Radius: <strong>${blastCount}</strong> consumidor(es) · ${covLabel}
+              </div>
+              <p style="font-size:12.5px; color:var(--text-muted); margin:0; padding-left:22px;">${escapeHtml(f.message)}</p>
             </div>
-            <div class="file-loc" style="margin-bottom:4px;">📍 ${escapeHtml(f.file)}:${f.line}</div>
-            <p style="font-size:12.5px; color:var(--text-muted); margin:0;">${escapeHtml(f.message)}</p>
-          </div>
-        `).join('');
+          `;
+        }).join('');
 
     return `
       <div class="entity-card" style="border-top: 3px solid ${badgeColor};">
@@ -1539,6 +1685,8 @@ async function rescanRepo(forcePickNewFolder = false) {
         state.oopPositions.clear();
         state.boundaryRects.clear();
         state.selectedDocIds.clear();
+        state.selectedFindingIds.clear();
+        state.refactorManifest = null;
         state.data = json.data;
         initDashboard();
         if (btn) btn.textContent = '✅ Código Atualizado!';
@@ -1561,6 +1709,8 @@ async function rescanRepo(forcePickNewFolder = false) {
       state.oopPositions.clear();
       state.boundaryRects.clear();
       state.selectedDocIds.clear();
+      state.selectedFindingIds.clear();
+      state.refactorManifest = null;
       initDashboard();
       if (btn) btn.textContent = `✅ Atualizado (${rawFiles.length} arqs)`;
       setTimeout(() => { if (btn) btn.textContent = '🔄 Reanalisar Código'; }, 2500);
@@ -1597,6 +1747,8 @@ async function onFallbackFolderSelected(fileList) {
   state.oopPositions.clear();
   state.boundaryRects.clear();
   state.selectedDocIds.clear();
+  state.selectedFindingIds.clear();
+  state.refactorManifest = null;
   initDashboard();
   if (btn) btn.textContent = `✅ Atualizado (${rawFiles.length} arqs)`;
   setTimeout(() => { if (btn) btn.textContent = '🔄 Reanalisar Código'; }, 2500);

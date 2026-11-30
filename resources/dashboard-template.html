@@ -250,12 +250,47 @@
     <!-- TAB 6: HUMAN VALIDATION & AI AUDIT FINDINGS -->
     <section id="tab-audit" class="tab-pane">
       <div class="grid-container">
-        <div class="section-header">
+        <div class="section-header" style="flex-wrap:wrap; gap:12px;">
           <div>
-            <h2>🛡️ Governança & Validação Humana sobre Código IA</h2>
-            <p>Alertas automáticos de arquitetura (acoplamento, encapsulamento, componentes sem uso) e checklist de revisão humana.</p>
+            <h2>🛡️ Governança, Auditoria & Gerador de Prompt LLM</h2>
+            <p>Selecione os alertas abaixo para gerar um prompt estruturado de refatoração segura para qualquer IA (ou baixe o <code>refactor-manifest.json</code> para uso com <code>repo-refactor</code>).</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <span id="audit-selected-count" class="badge badge-screen">0 selecionado(s)</span>
+            <button class="btn btn-primary" onclick="openRefactorPromptPanel()">🤖 Gerar Prompt LLM (Selecionados)</button>
+            <button class="btn btn-emerald" onclick="downloadRefactorManifestJson()">📦 Baixar refactor-manifest.json</button>
           </div>
         </div>
+
+        <div id="audit-selection-toolbar" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:14px; padding:10px 12px; background:var(--bg-card); border:1px solid var(--border); border-radius:10px;">
+          <span style="font-size:12px; color:var(--text-muted); font-weight:600; margin-right:4px;">Seleção rápida:</span>
+          <button class="btn" onclick="selectFindingsPreset('errors')">❌ Erros</button>
+          <button class="btn" onclick="selectFindingsPreset('warnings')">⚠️ Avisos</button>
+          <button class="btn" onclick="selectFindingsPreset('wave0')">W0 Higiene</button>
+          <button class="btn" onclick="selectFindingsPreset('wave1')">W1 Contenção</button>
+          <button class="btn" onclick="selectFindingsPreset('wave2')">W2 Decomposição</button>
+          <button class="btn" onclick="selectFindingsPreset('wave3')">W3 Design OOP</button>
+          <button class="btn" onclick="selectFindingsPreset('all')">Selecionar Todos</button>
+          <button class="btn" onclick="selectFindingsPreset('none')">Limpar</button>
+        </div>
+
+        <div id="refactor-prompt-panel" class="entity-card" style="display:none; margin-bottom:16px; border-top:3px solid var(--accent-blue);">
+          <div class="entity-card-header" style="flex-wrap:wrap; gap:8px;">
+            <div>
+              <strong>🤖 Prompt Estruturado para LLM (Pronto para Colar)</strong>
+              <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Inclui ondas de risco, raio de explosão (callers), cobertura de testes e regras de autonomia segura.</div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn btn-primary" id="btn-copy-llm-prompt" onclick="copyRefactorPrompt()">📋 Copiar Prompt</button>
+              <button class="btn btn-emerald" onclick="downloadRefactorPromptMd()">⬇️ Baixar Prompt (.md)</button>
+              <button class="btn" onclick="closeRefactorPromptPanel()">✕ Fechar</button>
+            </div>
+          </div>
+          <div class="entity-card-body">
+            <textarea id="refactor-prompt-output" class="md-textarea" style="min-height:280px; width:100%; font-family:monospace; font-size:12px;" readonly></textarea>
+          </div>
+        </div>
+
         <div class="cards-grid" id="audit-cards-grid"></div>
       </div>
     </section>
@@ -267,6 +302,7 @@
   <script src="./svg-engine.js"></script>
   <script src="./c4-engine.js"></script>
   <script src="./browser-scanner.js"></script>
+  <script src="./refactor-prompt-builder.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

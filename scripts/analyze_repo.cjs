@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const RefactorPromptBuilder = require('../resources/refactor-prompt-builder.js');
 
 const IGNORE_DIRS = new Set([
   'node_modules', '.git', '.next', 'dist', 'build', 'out', 'coverage',
@@ -56,14 +57,12 @@ function getLineNumber(content, index) {
  */
 function parseArchTag(content, matchIndex) {
   const windowStr = content.slice(Math.max(0, matchIndex - 520), matchIndex);
-  // Look only at the comment block right before the symbol (after any previous closing brace or semicolon)
   const lastBoundary = Math.max(windowStr.lastIndexOf('}'), windowStr.lastIndexOf(';'));
   const commentBlock = lastBoundary >= 0 ? windowStr.slice(lastBoundary + 1) : windowStr;
   if (!/@arch\b/i.test(commentBlock)) return null;
 
   const arch = {};
 
-  // 1. Check 1-line compact format: @arch [role=..., container=..., tier=...] Description
   const compactMatch = /@arch\s*\[([^\]]+)\]\s*([^\n*]*)/i.exec(commentBlock);
   if (compactMatch) {
     const kvPairs = compactMatch[1].split(',');
@@ -76,7 +75,6 @@ function parseArchTag(content, matchIndex) {
     }
   }
 
-  // 2. Check multi-line @arch:key value tags
   const tagRegex = /@arch:(\w+)\s+([^\n\r*]+)/gi;
   let m;
   while ((m = tagRegex.exec(commentBlock)) !== null) {
@@ -145,9 +143,9 @@ function analyzeRepository(repoRoot, options = {}) {
 
   const prevFileIndex = forceFullScan ? {} : loadPreviousFileIndex(absRoot);
   const newFileIndex = {};
-  const cachedFileEdges = new Map(); // relPath -> Edge[]
-  const dirtyFiles = new Set(); // relPath of newly analyzed / modified files
-  const fileContentsMap = new Map(); // relPath -> { content, hash }
+  const cachedFileEdges = new Map();
+  const dirtyFiles = new Set();
+  const fileContentsMap = new Map();
 
   const incrementalStats = {
     cachedFiles: 0,
@@ -221,9 +219,7 @@ function analyzeRepository(repoRoot, options = {}) {
           finalContent = flipped.updatedContent;
           markedCount = flipped.count;
           incrementalStats.tagsMarkedRead += markedCount;
-        } catch (e) {
-          // If filesystem is read-only, keep analyzing without failing
-        }
+        } catch (e) {}
       }
     }
     return { finalContent, finalHash: sha256(finalContent), markedCount };
@@ -338,7 +334,6 @@ function analyzeRepository(repoRoot, options = {}) {
     resolveRelationships(entry.content, file, codeFiles, nodesMap, addNode, addEdge, symbolToNodeId, fileToModuleNodeId);
   }
 
-  // Update syncState & build incremental fileIndex for every dirty file
   for (const relPath of dirtyFiles) {
     const fInfo = fileContentsMap.get(relPath);
     if (!fInfo) continue;
@@ -557,10 +552,6 @@ function analyzeRepository(repoRoot, options = {}) {
   return { summary, nodes, edges, markdownDocs, findings, fileIndex: newFileIndex };
 }
 
-// ============================================================================
-// PARSERS: PRISMA, SQL, ORMs
-// ============================================================================
-
 function parsePrismaSchema(content, file, addNode, addEdge, symbolToNodeId) {
   const modelRegex = /model\s+(\w+)\s*\{([\s\S]*?)\}/g;
   let match;
@@ -691,7 +682,6 @@ function parseSqlSchema(content, file, addNode, addEdge, symbolToNodeId) {
 }
 
 function parseCodeORMs(content, file, addNode, addEdge, symbolToNodeId) {
-  // Drizzle ORM: pgTable('users', { ... })
   const drizzleRegex = /(?:export\s+const\s+(\w+)\s*=\s*)?(?:pgTable|mysqlTable|sqliteTable)\s*\(\s*['"`](\w+)['"`]\s*,\s*\{([\s\S]*?)\}\s*\)/g;
   let match;
   while ((match = drizzleRegex.exec(content)) !== null) {
@@ -728,7 +718,6 @@ function parseCodeORMs(content, file, addNode, addEdge, symbolToNodeId) {
     symbolToNodeId.set(tableName, nodeId);
   }
 
-  // TypeORM / JPA @Entity
   if (/@Entity\b/.test(content) || /@Table\b/.test(content)) {
     const entityRegex = /@(?:Entity|Table)\s*(?:\(\s*(?:['"`](\w+)['"`]|\{[^}]*name\s*:\s*['"`](\w+)['"`][^}]*\})?\s*\))?[\s\S]{0,120}?class\s+(\w+)/g;
     while ((match = entityRegex.exec(content)) !== null) {
@@ -750,10 +739,6 @@ function parseCodeORMs(content, file, addNode, addEdge, symbolToNodeId) {
   }
 }
 
-// ============================================================================
-// PARSERS: CLASSES, INTERFACES, INHERITANCE & ENCAPSULATION (TS/JS, Java, C#, Python)
-// ============================================================================
-
 function parseClassesAndOOP(content, file, addNode, addEdge, symbolToNodeId) {
   if (file.ext === '.py') {
     const pyClassRegex = /^class\s+(\w+)\s*(?:\(([^)]*)\))?\s*:/gm;
@@ -764,7 +749,6 @@ function parseClassesAndOOP(content, file, addNode, addEdge, symbolToNodeId) {
       const line = getLineNumber(content, match.index);
       const nodeId = `cls:${file.relPath}:${className}`;
 
-      // Extract Python methods & encapsulation (_protected, __private, public)
       const afterClass = content.slice(match.index, match.index + 3500);
       const members = [];
       const defRegex = /^\s{2,4}def\s+(\w+)\s*\(([^)]*)\)/gm;
@@ -793,7 +777,6 @@ function parseClassesAndOOP(content, file, addNode, addEdge, symbolToNodeId) {
     return;
   }
 
-  // TypeScript, JavaScript, Java, C#
   const classRegex = /(?:export\s+)?(?:default\s+)?(?:public\s+|private\s+|protected\s+|internal\s+)?(abstract\s+class|class|interface|enum)\s+(\w+)(?:<[^>]+>)?(?:\s+extends\s+([\w.,\s<>]+?))?(?:\s+implements\s+([\w.,\s<>]+?))?(?:\s*:\s*([\w.,\s<>]+?))?\s*\{/g;
   let match;
   while ((match = classRegex.exec(content)) !== null) {
@@ -869,7 +852,6 @@ function extractOOPMembers(body, ext) {
     const l = raw.trim();
     if (!l || l.startsWith('//') || l.startsWith('/*') || l.startsWith('*')) continue;
 
-    // Match visibility + member
     const methodMatch = /^(?:(public|private|protected|internal|readonly|static|async)\s+)*(?:(public|private|protected)\s+)?(?:async\s+|static\s+|readonly\s+|override\s+|virtual\s+)*(\w+)\s*\(([^)]*)\)\s*(?::\s*([\w<>[\]|?]+))?/.exec(l);
     if (methodMatch && !['if', 'for', 'while', 'switch', 'catch', 'return', 'super'].includes(methodMatch[3])) {
       const vis = methodMatch[2] || (['public', 'private', 'protected'].includes(methodMatch[1]) ? methodMatch[1] : 'public');
@@ -904,14 +886,9 @@ function extractOOPMembers(body, ext) {
   return members.slice(0, 30);
 }
 
-// ============================================================================
-// PARSERS: FUNCTIONS, UI COMPONENTS & SCREENS
-// ============================================================================
-
 function parseFunctionsAndUI(content, file, isScreen, isComponentDir, addNode, addEdge, symbolToNodeId, moduleNodeId) {
   const isJSXFile = file.ext === '.tsx' || file.ext === '.jsx' || /<[A-Z]\w+/.test(content);
 
-  // Named functions & arrow functions
   const fnRegex = /(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s+(\w+)\s*\(([^)]*)\)|(?:export\s+)?const\s+(\w+)\s*(?::\s*[\w.<>[\]]+\s*)?=\s*(?:React\.memo\(|forwardRef\()?\s*(?:async\s*)?\(([^)]*)\)\s*(?::\s*[\w.<>[\]]+\s*)?=>/g;
   let match;
   let foundAnyInFile = false;
@@ -956,7 +933,6 @@ function parseFunctionsAndUI(content, file, isScreen, isComponentDir, addNode, a
     }
   }
 
-  // Always add module node if no top-level component/screen was registered or to track file-level imports
   if (!foundAnyInFile) {
     addNode({
       id: moduleNodeId,
@@ -970,12 +946,7 @@ function parseFunctionsAndUI(content, file, isScreen, isComponentDir, addNode, a
   }
 }
 
-// ============================================================================
-// RELATIONSHIP RESOLVER (IMPORTS, INHERITANCE, COMPOSITION, JSX REUSE, DB ACCESS)
-// ============================================================================
-
 function resolveRelationships(content, file, codeFiles, nodesMap, addNode, addEdge, symbolToNodeId, fileToModuleNodeId) {
-  // Primary node representing this file (prefer screen/component/class in this file)
   const fileNodes = Array.from(nodesMap.values()).filter(n => n.file === file.relPath);
   const primaryNode = fileNodes.find(n => ['screen', 'component', 'class'].includes(n.category)) ||
     fileNodes[0] ||
@@ -989,7 +960,6 @@ function resolveRelationships(content, file, codeFiles, nodesMap, addNode, addEd
       details: {}
     });
 
-  // 1. Resolve OOP Inheritance (extends / implements / bases)
   for (const node of fileNodes) {
     if (node.category === 'class' || node.category === 'interface') {
       const extList = [
@@ -1009,7 +979,6 @@ function resolveRelationships(content, file, codeFiles, nodesMap, addNode, addEd
           addEdge(node.id, targetId, 'implements', 'implements');
         }
       }
-      // Composition: fields referencing other classes/interfaces
       for (const member of (node.details.members || [])) {
         if (member.type) {
           const cleanType = member.type.replace(/[\[\]<>?]/g, '');
@@ -1022,12 +991,10 @@ function resolveRelationships(content, file, codeFiles, nodesMap, addNode, addEd
     }
   }
 
-  // 2. Resolve ES / TS Imports: import { A, B } from './path'
   const importRegex = /import\s+([\s\S]*?)\s+from\s+['"`]([^'"`]+)['"`]/g;
   let match;
   while ((match = importRegex.exec(content)) !== null) {
     const specifiers = match[1];
-    const importPath = match[2];
 
     const names = specifiers
       .replace(/[{}]/g, ' ')
@@ -1049,7 +1016,6 @@ function resolveRelationships(content, file, codeFiles, nodesMap, addNode, addEd
     }
   }
 
-  // 3. Resolve JSX Component Rendering (<ComponentName ... />)
   if (file.ext === '.tsx' || file.ext === '.jsx' || /<[A-Z]\w+/.test(content)) {
     const jsxRegex = /<([A-Z]\w+)\b/g;
     const renderCounts = new Map();
@@ -1068,7 +1034,6 @@ function resolveRelationships(content, file, codeFiles, nodesMap, addNode, addEd
     }
   }
 
-  // 4. Resolve Database Queries (prisma.user.findMany, db.select().from(users), etc.)
   const prismaCallRegex = /\bprisma\.(\w+)\.(findMany|findUnique|findFirst|create|update|delete|upsert|count)/g;
   while ((match = prismaCallRegex.exec(content)) !== null) {
     const modelLower = match[1].toLowerCase();
@@ -1081,10 +1046,6 @@ function resolveRelationships(content, file, codeFiles, nodesMap, addNode, addEd
   }
 }
 
-// ============================================================================
-// ARC42 STARTER TEMPLATES (Compatible with generating-arc42 skill)
-// ============================================================================
-
 function ensureArc42StarterDocs(markdownDocs, absRoot, nodesMap, edges) {
   const hasArc42 = markdownDocs.some(d => d.category === 'arc42');
   if (hasArc42) return;
@@ -1096,7 +1057,6 @@ function ensureArc42StarterDocs(markdownDocs, absRoot, nodesMap, edges) {
   const screenNodes = nodes.filter(n => n.category === 'screen');
   const compNodes = nodes.filter(n => n.category === 'component');
 
-  // Build auto-generated Mermaid diagram following generating-arc42 blue/green/white convention
   const mermaidLines = [
     'flowchart TB',
     '  classDef blue fill:#1e40af,stroke:#93c5fd,color:#ffffff;',
@@ -1184,24 +1144,25 @@ ${[...dbNodes, ...classNodes, ...compNodes].slice(0, 20).map(n => `| **${n.label
   markdownDocs.unshift(...starterChapters);
 }
 
-// ============================================================================
-// MAIN CLI ENTRYPOINT
-// ============================================================================
-
 function writeVisualizerOutput(absRepo, data) {
   const outDir = path.join(absRepo, '.arch-visualizer');
   fs.mkdirSync(outDir, { recursive: true });
 
+  const refactorManifest = RefactorPromptBuilder.buildRefactorManifest(data);
+
   const jsonPath = path.join(outDir, 'arch-data.json');
   fs.writeFileSync(jsonPath, JSON.stringify(data, null, 2), 'utf8');
 
-  // Keep browser payload lean (omit internal incremental fileIndex from arch-data.js)
+  const manifestPath = path.join(outDir, 'refactor-manifest.json');
+  fs.writeFileSync(manifestPath, JSON.stringify(refactorManifest, null, 2), 'utf8');
+
   const browserPayload = {
     summary: data.summary,
     nodes: data.nodes,
     edges: data.edges,
     markdownDocs: data.markdownDocs,
-    findings: data.findings
+    findings: data.findings,
+    refactorManifest
   };
   const jsDataPath = path.join(outDir, 'arch-data.js');
   fs.writeFileSync(jsDataPath, `window.__ARCH_DATA__ = ${JSON.stringify(browserPayload, null, 2)};\n`, 'utf8');
@@ -1213,6 +1174,7 @@ function writeVisualizerOutput(absRepo, data) {
     { src: 'svg-engine.js', dest: 'svg-engine.js' },
     { src: 'c4-engine.js', dest: 'c4-engine.js' },
     { src: 'browser-scanner.js', dest: 'browser-scanner.js' },
+    { src: 'refactor-prompt-builder.js', dest: 'refactor-prompt-builder.js' },
     { src: 'app.js', dest: 'app.js' }
   ];
 
@@ -1225,6 +1187,7 @@ function writeVisualizerOutput(absRepo, data) {
   }
 
   console.log(`[repo-visualizer] Dashboard modular gerado em: ${path.join(outDir, 'arch-dashboard.html')}`);
+  console.log(`[repo-visualizer] Manifesto de Refatoração (standalone) gerado em: ${manifestPath}`);
 }
 
 function main() {
