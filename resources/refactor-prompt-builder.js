@@ -278,17 +278,21 @@
     };
   }
 
-  function buildLlmPrompt(manifest, selectedFindingIds) {
+  function buildLlmPrompt(manifest, selectedFindingIds, langOverride) {
+    const rawLang = langOverride || (manifest && manifest.lang) || (typeof window !== 'undefined' && window.RepoVisualizerI18n ? window.RepoVisualizerI18n.getLang() : 'en');
+    const isPt = String(rawLang || '').toLowerCase().startsWith('pt');
+
     const idSet = selectedFindingIds && selectedFindingIds.length > 0 ? new Set(selectedFindingIds) : null;
     const selectedFindings = idSet
       ? (manifest.findings || []).filter((f) => idSet.has(f.id))
       : (manifest.findings || []);
 
     if (selectedFindings.length === 0) {
-      return '# Nenhum apontamento selecionado\n\nSelecione ao menos 1 alerta na aba de auditoria para gerar o prompt de refatoração.';
+      return isPt
+        ? '# Nenhum apontamento selecionado\n\nSelecione ao menos 1 alerta na aba de auditoria para gerar o prompt de refatoração.'
+        : '# No findings selected\n\nSelect at least 1 finding in the audit tab to generate a safe refactoring prompt.';
     }
 
-    // Group selected findings by wave + file
     const grouped = new Map();
     for (const f of selectedFindings) {
       const key = `${f.wave}::${f.file}`;
@@ -302,48 +306,94 @@
     }
 
     const groups = Array.from(grouped.values()).sort((a, b) => a.wave - b.wave || a.file.localeCompare(b.file));
-    const lines = [
-      `# Prompt de Refatoração Cirúrgica — ${manifest.repoName}`,
-      '',
-      `> Gerado automaticamente pelo **repo-visualizer** (${selectedFindings.length} apontamento(s) em ${groups.length} arquivo(s)).`,
-      '> Compatível com qualquer LLM (Claude, ChatGPT, Gemini, Cursor, Copilot) ou com a skill `repo-refactor`.',
-      '',
-      '## 1. Regras Inegociáveis de Segurança (Leia ANTES de editar)',
-      '1. **Baseline Primeiro:** Confirme que o git está limpo e rode `typecheck` + `test` antes de alterar qualquer linha.',
-      '2. **Testes de Caracterização:** Se um arquivo estiver marcado como `Sem cobertura de teste`, escreva primeiro um teste automatizado que congela o comportamento atual antes de refatorar.',
-      '3. **Micro-Lotes & Strangler Fig:** Refatore **1 arquivo/lote por vez**, preservando 100% das assinaturas públicas/exports (use re-export temporário se necessário) e validando os testes a cada passo.',
-      '4. **Fronteira de Autonomia (Quando PARAR e perguntar):**',
-      '   - **NUNCA** altere schemas de banco, migrations, URLs ou contratos públicos de API sem aprovação explícita.',
-      '   - **NUNCA** "conserte silenciosamente" um possível bug encontrado durante o refactor — pare e pergunte se devo preservar o comportamento atual ou corrigir a regra.',
-      '   - **NUNCA** delete código marcado como "sem uso" sem confirmar se existe uso dinâmico, webhook ou tela futura.',
-      '',
-      '## 2. Alvos Selecionados (Ordenados por Onda de Risco)',
-      ''
-    ];
+    const waveNamesEn = {
+      0: 'Wave 0 — Hygiene & Semantics (@arch / .env)',
+      1: 'Wave 1 — Containment, Layers & Fitness Functions',
+      2: 'Wave 2 — Structural Decomposition (God Files & Reuse)',
+      3: 'Wave 3 — Deep Design (OOP, Encapsulation & Coupling)'
+    };
+    const zoneNamesEn = {
+      GREEN: 'GREEN (Autonomous)',
+      YELLOW: 'YELLOW (Propose Plan First)',
+      RED: 'RED (Human Approval Required)'
+    };
+
+    const lines = isPt
+      ? [
+          `# Prompt de Refatoração Cirúrgica — ${manifest.repoName}`,
+          '',
+          `> Gerado automaticamente pelo **repo-visualizer** (${selectedFindings.length} apontamento(s) em ${groups.length} arquivo(s)).`,
+          '> Compatível com qualquer LLM (Claude, ChatGPT, Gemini, Cursor, Copilot) ou com a skill `repo-refactor`.',
+          '',
+          '## 1. Regras Inegociáveis de Segurança (Leia ANTES de editar)',
+          '1. **Baseline Primeiro:** Confirme que o git está limpo e rode `typecheck` + `test` antes de alterar qualquer linha.',
+          '2. **Testes de Caracterização:** Se um arquivo estiver marcado como `Sem cobertura de teste`, escreva primeiro um teste automatizado que congela o comportamento atual antes de refatorar.',
+          '3. **Micro-Lotes & Strangler Fig:** Refatore **1 arquivo/lote por vez**, preservando 100% das assinaturas públicas/exports (use re-export temporário se necessário) e validando os testes a cada passo.',
+          '4. **Fronteira de Autonomia (Quando PARAR e perguntar):**',
+          '   - **NUNCA** altere schemas de banco, migrations, URLs ou contratos públicos de API sem aprovação explícita.',
+          '   - **NUNCA** "conserte silenciosamente" um possível bug encontrado durante o refactor — pare e pergunte se devo preservar o comportamento atual ou corrigir a regra.',
+          '   - **NUNCA** delete código marcado como "sem uso" sem confirmar se existe uso dinâmico, webhook ou tela futura.',
+          '',
+          '## 2. Alvos Selecionados (Ordenados por Onda de Risco)',
+          ''
+        ]
+      : [
+          `# Surgical Safe Refactoring Prompt — ${manifest.repoName}`,
+          '',
+          `> Auto-generated by **repo-visualizer** (${selectedFindings.length} finding(s) across ${groups.length} file(s)).`,
+          '> Compatible with any LLM (Claude, ChatGPT, Gemini, Cursor, Copilot) or the `repo-refactor` skill.',
+          '',
+          '## 1. Non-Negotiable Safety Rules (Read BEFORE Editing)',
+          '1. **Baseline First:** Confirm a clean git working tree and run `typecheck` + `test` before editing any line.',
+          '2. **Characterization Tests First:** If a target file is marked `No test coverage detected`, write a characterization test locking its current observable behavior BEFORE refactoring internal structure.',
+          '3. **Micro-Batches & Strangler Fig:** Refactor **1 file/batch at a time**, preserving 100% of public exports/signatures (use temporary re-exports when needed) and re-running tests after each step.',
+          '4. **Autonomy Boundaries (When to STOP & Ask):**',
+          '   - **NEVER** modify DB schemas, migrations, routes, or public API contracts without explicit approval.',
+          '   - **NEVER** silently "fix" a suspected bug discovered mid-refactor — pause and ask whether to preserve current behavior or change the business rule.',
+          '   - **NEVER** delete code flagged as "unused" without confirming there are no dynamic imports, webhooks, or upcoming screens using it.',
+          '',
+          '## 2. Selected Targets (Ordered by Risk Wave)',
+          ''
+        ];
 
     groups.forEach((g, idx) => {
       const callersText = g.blastRadius.callers.length > 0
         ? g.blastRadius.callers.map((c) => `\`${c}\``).join(', ')
-        : '_Nenhum consumidor direto mapeado no grafo estático_';
+        : (isPt ? '_Nenhum consumidor direto mapeado no grafo estático_' : '_No direct callers mapped in static graph_');
       const covBadge = g.blastRadius.hasTestCoverage
-        ? `Sim (${g.blastRadius.testFiles.map((t) => `\`${t}\``).join(', ')})`
-        : 'Não detectada (escrever Teste de Caracterização antes de editar!)';
+        ? (isPt ? `Sim (${g.blastRadius.testFiles.map((t) => `\`${t}\``).join(', ')})` : `Yes (${g.blastRadius.testFiles.map((t) => `\`${t}\``).join(', ')})`)
+        : (isPt ? 'Não detectada (escrever Teste de Caracterização antes de editar!)' : 'No test coverage detected (write a Characterization Test before editing!)');
 
-      lines.push(`### Lote ${idx + 1}: \`${g.file}\``);
-      lines.push(`- **Onda:** ${g.waveName}`);
-      lines.push(`- **Zona de Autonomia:** ${g.autonomy.label} — _${g.autonomy.reason}_`);
-      lines.push(`- **Raio de Explosão (Blast Radius):** ${g.blastRadius.inDegree} consumidor(es) -> ${callersText}`);
-      lines.push(`- **Cobertura de Testes:** ${covBadge}`);
-      lines.push('- **Apontamentos:**');
+      if (isPt) {
+        lines.push(`### Lote ${idx + 1}: \`${g.file}\``);
+        lines.push(`- **Onda:** ${g.waveName}`);
+        lines.push(`- **Zona de Autonomia:** ${g.autonomy.label} — _${g.autonomy.reason}_`);
+        lines.push(`- **Raio de Explosão (Blast Radius):** ${g.blastRadius.inDegree} consumidor(es) -> ${callersText}`);
+        lines.push(`- **Cobertura de Testes:** ${covBadge}`);
+        lines.push('- **Apontamentos:**');
+      } else {
+        lines.push(`### Batch ${idx + 1}: \`${g.file}\``);
+        lines.push(`- **Wave:** ${waveNamesEn[g.wave] || g.waveName}`);
+        lines.push(`- **Autonomy Zone:** ${zoneNamesEn[g.autonomy.zone] || g.autonomy.zone}`);
+        lines.push(`- **Blast Radius:** ${g.blastRadius.inDegree} caller(s) -> ${callersText}`);
+        lines.push(`- **Test Coverage:** ${covBadge}`);
+        lines.push('- **Findings:**');
+      }
       for (const item of g.items) {
         lines.push(`  - \`[${item.severity.toUpperCase()}]\` **${item.category}** (\`${item.file}:${item.line}\`): ${item.message}`);
       }
       lines.push('');
     });
 
-    lines.push('## 3. Formato Esperado da Sua Resposta');
-    lines.push('1. Se algum lote estiver em **Zona Amarela ou Vermelha**, apresente primeiro o plano resumido e aguarde meu **OK** antes de editar aquele arquivo.');
-    lines.push('2. Para lotes em **Zona Verde**, execute um lote por vez, rode os testes/typecheck após cada lote e informe o resumo do diff + resultado dos testes.');
+    if (isPt) {
+      lines.push('## 3. Formato Esperado da Sua Resposta');
+      lines.push('1. Se algum lote estiver em **Zona Amarela ou Vermelha**, apresente primeiro o plano resumido e aguarde meu **OK** antes de editar aquele arquivo.');
+      lines.push('2. Para lotes em **Zona Verde**, execute um lote por vez, rode os testes/typecheck após cada lote e informe o resumo do diff + resultado dos testes.');
+    } else {
+      lines.push('## 3. Expected Response Format');
+      lines.push('1. For any **YELLOW or RED** batch, present a concise plan first and wait for my **OK** before editing that file.');
+      lines.push('2. For **GREEN** batches, execute one batch at a time, run typecheck + tests after each batch, and report the diff summary + verification result.');
+    }
 
     return lines.join('\n');
   }

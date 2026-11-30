@@ -448,8 +448,10 @@
     };
   }
 
-  function generateMermaidC4ForArc42(data) {
-    const repoName = (data.summary && data.summary.repoName) || 'Sistema';
+  function generateMermaidC4ForArc42(data, langOverride) {
+    const rawLang = langOverride || (typeof window !== 'undefined' && window.RepoVisualizerI18n ? window.RepoVisualizerI18n.getLang() : (data.summary && data.summary.lang) || 'en');
+    const isPt = String(rawLang || '').toLowerCase().startsWith('pt');
+    const repoName = (data.summary && data.summary.repoName) || (isPt ? 'Sistema' : 'System');
     const externals = inferExternalSystems(data);
     const dbNodes = data.nodes.filter((n) => n.category === 'database');
     const classNodes = data.nodes.filter((n) => ['class', 'interface'].includes(n.category));
@@ -461,10 +463,18 @@
       '  classDef person fill:#08427b,stroke:#38bdf8,color:#ffffff,stroke-width:2px;',
       '  classDef system fill:#1168bd,stroke:#93c5fd,color:#ffffff,stroke-width:2px;',
       '  classDef external fill:#475569,stroke:#cbd5e1,color:#ffffff,stroke-dasharray: 5 5;',
-      `  User["🧑 Usuário / Cliente<br/>[Person]<br/>Utiliza as interfaces do sistema"]:::person`,
-      `  Sys["📦 ${repoName}<br/>[Software System]<br/>Sistema principal do repositório"]:::system`,
-      '  User -->|"Acessa via [HTTPS / UI]"| Sys',
-      ...externals.map((ext, i) => `  Ext${i}["🌐 ${ext.label}<br/>[External System]<br/>${ext.tech}"]:::external\n  Sys -->|"Integra via [${ext.tech}]"| Ext${i}`)
+      isPt
+        ? `  User["🧑 Usuário / Cliente<br/>[Person]<br/>Utiliza as interfaces do sistema"]:::person`
+        : `  User["🧑 User / Client<br/>[Person]<br/>Interacts with the system interfaces"]:::person`,
+      isPt
+        ? `  Sys["📦 ${repoName}<br/>[Software System]<br/>Sistema principal do repositório"]:::system`
+        : `  Sys["📦 ${repoName}<br/>[Software System]<br/>Primary software system in this repository"]:::system`,
+      isPt
+        ? '  User -->|"Acessa via [HTTPS / UI]"| Sys'
+        : '  User -->|"Uses via [HTTPS / UI]"| Sys',
+      ...externals.map((ext, i) => isPt
+        ? `  Ext${i}["🌐 ${ext.label}<br/>[External System]<br/>${ext.tech}"]:::external\n  Sys -->|"Integra via [${ext.tech}]"| Ext${i}`
+        : `  Ext${i}["🌐 ${ext.label}<br/>[External System]<br/>${ext.tech}"]:::external\n  Sys -->|"Integrates via [${ext.tech}]"| Ext${i}`)
     ].join('\n');
 
     const c2Mermaid = [
@@ -473,16 +483,32 @@
       '  classDef container fill:#1d4ed8,stroke:#93c5fd,color:#ffffff;',
       '  classDef db fill:#b45309,stroke:#fbbf24,color:#ffffff;',
       '  classDef external fill:#475569,stroke:#cbd5e1,color:#ffffff;',
-      '  User["🧑 Usuário / Cliente [Person]"]:::person',
+      isPt
+        ? '  User["🧑 Usuário / Cliente [Person]"]:::person'
+        : '  User["🧑 User / Client [Person]"]:::person',
       `  subgraph Boundary["${repoName} [System Boundary]"]`,
-      `    WebApp["🖥️ Web Application<br/>[Container: React / TSX]<br/>${screenNodes.length} telas e ${compNodes.length} componentes"]:::container`,
-      `    Domain["⚙️ Domain & Services<br/>[Container: TypeScript / OOP]<br/>${classNodes.length} classes/interfaces"]:::container`,
-      `    DB[("🗄️ Relational Database<br/>[Container: Prisma / SQL]<br/>${dbNodes.length} tabelas")]:::db`,
+      isPt
+        ? `    WebApp["🖥️ Web Application<br/>[Container: React / TSX]<br/>${screenNodes.length} telas e ${compNodes.length} componentes"]:::container`
+        : `    WebApp["🖥️ Web Application<br/>[Container: React / TSX]<br/>${screenNodes.length} screens & ${compNodes.length} components"]:::container`,
+      isPt
+        ? `    Domain["⚙️ Domain & Services<br/>[Container: TypeScript / OOP]<br/>${classNodes.length} classes/interfaces"]:::container`
+        : `    Domain["⚙️ Domain & Services<br/>[Container: TypeScript / OOP]<br/>${classNodes.length} classes/interfaces"]:::container`,
+      isPt
+        ? `    DB[("🗄️ Relational Database<br/>[Container: Prisma / SQL]<br/>${dbNodes.length} tabelas")]:::db`
+        : `    DB[("🗄️ Relational Database<br/>[Container: Prisma / SQL]<br/>${dbNodes.length} tables")]:::db`,
       '  end',
-      '  User -->|"Interage com [HTTPS]"| WebApp',
-      '  WebApp -->|"Invoca serviços [TS Modules]"| Domain',
-      '  Domain -->|"Lê e grava [Prisma ORM]"| DB',
-      ...externals.map((ext, i) => `  Ext${i}["🌐 ${ext.label} [External]"]:::external\n  Domain -->|"Consome [${ext.tech}]"| Ext${i}`)
+      isPt
+        ? '  User -->|"Interage com [HTTPS]"| WebApp'
+        : '  User -->|"Uses [HTTPS]"| WebApp',
+      isPt
+        ? '  WebApp -->|"Invoca serviços [TS Modules]"| Domain'
+        : '  WebApp -->|"Calls services [TS Modules]"| Domain',
+      isPt
+        ? '  Domain -->|"Lê e grava [Prisma ORM]"| DB'
+        : '  Domain -->|"Reads & writes [ORM / SQL]"| DB',
+      ...externals.map((ext, i) => isPt
+        ? `  Ext${i}["🌐 ${ext.label} [External]"]:::external\n  Domain -->|"Consome [${ext.tech}]"| Ext${i}`
+        : `  Ext${i}["🌐 ${ext.label} [External]"]:::external\n  Domain -->|"Calls [${ext.tech}]"| Ext${i}`)
     ].join('\n');
 
     return { c1Mermaid, c2Mermaid };

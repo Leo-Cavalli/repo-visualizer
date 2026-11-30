@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const RefactorPromptBuilder = require('../resources/refactor-prompt-builder.js');
+const I18n = require('../resources/i18n.js');
 
 const IGNORE_DIRS = new Set([
   'node_modules', '.git', '.next', 'dist', 'build', 'out', 'coverage',
@@ -139,6 +140,7 @@ function analyzeRepository(repoRoot, options = {}) {
   const absRoot = path.resolve(repoRoot);
   const markRead = options.markRead !== false;
   const forceFullScan = Boolean(options.forceFullScan);
+  const lang = I18n.normalizeLang(options.lang || 'en');
   const files = walkDir(absRoot);
 
   const prevFileIndex = forceFullScan ? {} : loadPreviousFileIndex(absRoot);
@@ -515,12 +517,13 @@ function analyzeRepository(repoRoot, options = {}) {
   }
 
   // Ensure default arc42 chapters are available in the editor if doc/architecture doesn't exist yet
-  ensureArc42StarterDocs(markdownDocs, absRoot, nodesMap, edges);
+  ensureArc42StarterDocs(markdownDocs, absRoot, nodesMap, edges, lang);
 
   const nodes = Array.from(nodesMap.values());
   const summary = {
     repoName: path.basename(absRoot),
     repoPath: absRoot,
+    lang,
     generatedAt: new Date().toISOString(),
     incremental: {
       cachedFiles: incrementalStats.cachedFiles,
@@ -1046,10 +1049,11 @@ function resolveRelationships(content, file, codeFiles, nodesMap, addNode, addEd
   }
 }
 
-function ensureArc42StarterDocs(markdownDocs, absRoot, nodesMap, edges) {
+function ensureArc42StarterDocs(markdownDocs, absRoot, nodesMap, edges, lang = 'en') {
   const hasArc42 = markdownDocs.some(d => d.category === 'arc42');
   if (hasArc42) return;
 
+  const isPt = I18n.normalizeLang(lang) === 'pt-BR';
   const repoName = path.basename(absRoot);
   const nodes = Array.from(nodesMap.values());
   const dbNodes = nodes.filter(n => n.category === 'database');
@@ -1065,25 +1069,26 @@ function ensureArc42StarterDocs(markdownDocs, absRoot, nodesMap, edges) {
   ];
 
   screenNodes.slice(0, 6).forEach((s, i) => {
-    mermaidLines.push(`  S${i}["Tela: ${s.label}"]:::blue`);
+    mermaidLines.push(`  S${i}["${isPt ? 'Tela' : 'Screen'}: ${s.label}"]:::blue`);
   });
   compNodes.slice(0, 8).forEach((c, i) => {
     mermaidLines.push(`  C${i}["UI: ${c.label}"]:::blue`);
   });
   classNodes.slice(0, 8).forEach((c, i) => {
-    mermaidLines.push(`  CLS${i}["Classe: ${c.label}"]:::green`);
+    mermaidLines.push(`  CLS${i}["${isPt ? 'Classe' : 'Class'}: ${c.label}"]:::green`);
   });
   dbNodes.slice(0, 6).forEach((d, i) => {
-    mermaidLines.push(`  DB${i}[("Tabela: ${d.label}")]:::white`);
+    mermaidLines.push(`  DB${i}[("${isPt ? 'Tabela' : 'Table'}: ${d.label}")]:::white`);
   });
 
-  const starterChapters = [
-    {
-      id: 'doc:doc/architecture/01_introduction_and_goals.md',
-      title: '01 - Introdução e Objetivos (arc42)',
-      path: 'doc/architecture/01_introduction_and_goals.md',
-      category: 'arc42',
-      content: `<!-- arc42:generated -->
+  const starterChapters = isPt
+    ? [
+        {
+          id: 'doc:doc/architecture/01_introduction_and_goals.md',
+          title: '01 - Introdução e Objetivos (arc42)',
+          path: 'doc/architecture/01_introduction_and_goals.md',
+          category: 'arc42',
+          content: `<!-- arc42:generated -->
 # 1. Introdução e Objetivos — ${repoName}
 
 ## 1.1 Visão Geral de Requisitos
@@ -1104,13 +1109,13 @@ Este documento descreve a arquitetura do repositório **${repoName}**, extraída
 ## 1.3 Stakeholders
 - \`TODO:\` Preencher responsáveis técnicos e de negócio do projeto.
 <!-- /arc42:generated -->`
-    },
-    {
-      id: 'doc:doc/architecture/05_building_block_view.md',
-      title: '05 - Visão de Blocos de Construção (arc42)',
-      path: 'doc/architecture/05_building_block_view.md',
-      category: 'arc42',
-      content: `<!-- arc42:generated -->
+        },
+        {
+          id: 'doc:doc/architecture/05_building_block_view.md',
+          title: '05 - Visão de Blocos de Construção (arc42)',
+          path: 'doc/architecture/05_building_block_view.md',
+          category: 'arc42',
+          content: `<!-- arc42:generated -->
 # 5. Visão de Blocos de Construção (Building Block View)
 
 ## 5.1 Diagrama Geral de Componentes Extraídos
@@ -1125,21 +1130,84 @@ ${classNodes.map(c => `- **${c.label}** (\`${c.file}:${c.line}\`) — Tipo: \`${
 ## 5.3 Inventário de Tabelas do Banco de Dados
 ${dbNodes.map(d => `- **${d.label}** (\`${d.file}:${d.line}\`) — ORM/Fonte: \`${d.subType}\``).join('\n') || '- Nenhuma tabela detectada ainda.'}
 <!-- /arc42:generated -->`
-    },
-    {
-      id: 'doc:doc/architecture/12_glossary.md',
-      title: '12 - Glossário de Domínio (arc42)',
-      path: 'doc/architecture/12_glossary.md',
-      category: 'arc42',
-      content: `<!-- arc42:generated -->
+        },
+        {
+          id: 'doc:doc/architecture/12_glossary.md',
+          title: '12 - Glossário de Domínio (arc42)',
+          path: 'doc/architecture/12_glossary.md',
+          category: 'arc42',
+          content: `<!-- arc42:generated -->
 # 12. Glossário
 
 | Termo / Entidade | Tipo | Origem no Código | Descrição |
 | :--- | :--- | :--- | :--- |
 ${[...dbNodes, ...classNodes, ...compNodes].slice(0, 20).map(n => `| **${n.label}** | ${n.category} | \`${n.file}\` | \`TODO:\` Descrever papel no domínio |`).join('\n')}
 <!-- /arc42:generated -->`
-    }
-  ];
+        }
+      ]
+    : [
+        {
+          id: 'doc:doc/architecture/01_introduction_and_goals.md',
+          title: '01 - Introduction and Goals (arc42)',
+          path: 'doc/architecture/01_introduction_and_goals.md',
+          category: 'arc42',
+          content: `<!-- arc42:generated -->
+# 1. Introduction and Goals — ${repoName}
+
+## 1.1 Requirements Overview
+This document describes the architecture of **${repoName}**, extracted and audited via \`repo-visualizer\` following the **arc42** standard.
+
+- **Database Tables / Entities mapped:** ${dbNodes.length}
+- **OOP Classes / Interfaces mapped:** ${classNodes.length}
+- **Screens / Pages mapped:** ${screenNodes.length}
+- **Reusable UI Components:** ${compNodes.length}
+
+## 1.2 Quality Goals
+| Priority | Quality Goal | Scenario / Motivation |
+| :--- | :--- | :--- |
+| 1 | **AI Code Auditability** | Visual traceability across classes, database, and UI components |
+| 2 | **Reuse & Modularity** | Prevent duplicate UI components and domain logic |
+| 3 | **Encapsulation & Cohesion** | Explicit visibility control (\`public\` / \`private\` / \`protected\`) |
+
+## 1.3 Stakeholders
+- \`TODO:\` List technical and business stakeholders for this system.
+<!-- /arc42:generated -->`
+        },
+        {
+          id: 'doc:doc/architecture/05_building_block_view.md',
+          title: '05 - Building Block View (arc42)',
+          path: 'doc/architecture/05_building_block_view.md',
+          category: 'arc42',
+          content: `<!-- arc42:generated -->
+# 5. Building Block View
+
+## 5.1 Extracted Component Overview Diagram
+
+\`\`\`mermaid
+${mermaidLines.join('\n')}
+\`\`\`
+
+## 5.2 Modules and Classes Inventory
+${classNodes.map(c => `- **${c.label}** (\`${c.file}:${c.line}\`) — Type: \`${c.subType}\``).join('\n') || '- No classes detected yet.'}
+
+## 5.3 Database Tables Inventory
+${dbNodes.map(d => `- **${d.label}** (\`${d.file}:${d.line}\`) — ORM/Source: \`${d.subType}\``).join('\n') || '- No database tables detected yet.'}
+<!-- /arc42:generated -->`
+        },
+        {
+          id: 'doc:doc/architecture/12_glossary.md',
+          title: '12 - Domain Glossary (arc42)',
+          path: 'doc/architecture/12_glossary.md',
+          category: 'arc42',
+          content: `<!-- arc42:generated -->
+# 12. Glossary
+
+| Term / Entity | Type | Source File | Description |
+| :--- | :--- | :--- | :--- |
+${[...dbNodes, ...classNodes, ...compNodes].slice(0, 20).map(n => `| **${n.label}** | ${n.category} | \`${n.file}\` | \`TODO:\` Describe domain responsibility |`).join('\n')}
+<!-- /arc42:generated -->`
+        }
+      ];
 
   markdownDocs.unshift(...starterChapters);
 }
@@ -1149,6 +1217,7 @@ function writeVisualizerOutput(absRepo, data) {
   fs.mkdirSync(outDir, { recursive: true });
 
   const refactorManifest = RefactorPromptBuilder.buildRefactorManifest(data);
+  refactorManifest.lang = (data.summary && data.summary.lang) || 'en';
 
   const jsonPath = path.join(outDir, 'arch-data.json');
   fs.writeFileSync(jsonPath, JSON.stringify(data, null, 2), 'utf8');
@@ -1171,6 +1240,7 @@ function writeVisualizerOutput(absRepo, data) {
   const assetFiles = [
     { src: 'dashboard-template.html', dest: 'arch-dashboard.html' },
     { src: 'styles.css', dest: 'styles.css' },
+    { src: 'i18n.js', dest: 'i18n.js' },
     { src: 'svg-engine.js', dest: 'svg-engine.js' },
     { src: 'c4-engine.js', dest: 'c4-engine.js' },
     { src: 'browser-scanner.js', dest: 'browser-scanner.js' },
@@ -1193,20 +1263,32 @@ function writeVisualizerOutput(absRepo, data) {
 function main() {
   const args = process.argv.slice(2);
   const flags = new Set(args.filter(a => a.startsWith('--')));
-  const targetRepo = args.find(a => !a.startsWith('--')) || process.cwd();
+  let lang = 'en';
+  let targetRepo = process.cwd();
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--lang' && args[i + 1]) {
+      lang = I18n.normalizeLang(args[++i]);
+    } else if (a.startsWith('--lang=')) {
+      lang = I18n.normalizeLang(a.slice('--lang='.length));
+    } else if (!a.startsWith('--')) {
+      targetRepo = a;
+    }
+  }
   const absRepo = path.resolve(targetRepo);
 
   if (!fs.existsSync(absRepo)) {
-    console.error(`[repo-visualizer] Diretório não encontrado: ${absRepo}`);
+    console.error(`[repo-visualizer] Directory not found: ${absRepo}`);
     process.exit(1);
   }
 
   const options = {
     markRead: !flags.has('--no-mark-read'),
-    forceFullScan: flags.has('--force')
+    forceFullScan: flags.has('--force'),
+    lang
   };
 
-  console.log(`[repo-visualizer] Analisando repositório: ${absRepo} ...`);
+  console.log(`[repo-visualizer] Analyzing repository (${lang}): ${absRepo} ...`);
   const data = analyzeRepository(absRepo, options);
   writeVisualizerOutput(absRepo, data);
 

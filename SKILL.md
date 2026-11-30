@@ -47,10 +47,12 @@ repo-visualizer/
 ## Passo a Passo de Execução
 
 ### Passo 1: Executar o Analisador Estático e Gerar o Dashboard
-Execute o script `analyze_repo.cjs` (localizado na pasta `scripts/` desta skill) passando o diretório raiz do repositório alvo:
+Execute o script `analyze_repo.cjs` (localizado na pasta `scripts/` desta skill) passando o diretório raiz do repositório alvo e, opcionalmente, o idioma (`--lang en` ou `--lang pt-BR`, padrão `en`):
 
 ```powershell
-node "<diretorio-desta-skill>/scripts/analyze_repo.cjs" "<caminho-do-repositorio>"
+node "<diretorio-desta-skill>/scripts/analyze_repo.cjs" "<caminho-do-repositorio>" --lang en
+# Ou em Português (templates starter arc42, diagramas C4/Mermaid e manifesto em pt-BR):
+node "<diretorio-desta-skill>/scripts/analyze_repo.cjs" "<caminho-do-repositorio>" --lang pt-BR
 ```
 
 O script irá:

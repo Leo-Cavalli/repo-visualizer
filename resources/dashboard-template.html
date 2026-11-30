@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -22,22 +22,26 @@
     <div class="kpi-strip" id="kpi-strip"></div>
 
     <div class="top-actions">
-      <input type="text" id="global-search" class="search-input" placeholder="🔍 Filtrar elemento, tabela, classe..." />
+      <input type="text" id="global-search" class="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="🔍 Filter element, table, class..." />
+      <select id="dashboard-lang-select" class="select-dropdown" aria-label="Language" onchange="setDashboardLang(this.value)">
+        <option value="en">🌐 EN</option>
+        <option value="pt-BR">🇧🇷 PT-BR</option>
+      </select>
       <input type="file" id="folder-fallback-input" webkitdirectory directory multiple style="display:none" onchange="onFallbackFolderSelected(this.files)" />
-      <button class="btn" id="btn-rescan" onclick="rescanRepo(false)" title="Reanalisa os arquivos da pasta atual">🔄 Reanalisar Código</button>
-      <button class="btn" onclick="rescanRepo(true)" title="Selecionar e analisar qualquer pasta de repositório do computador">📂 Abrir Pasta</button>
-      <button class="btn btn-primary" onclick="switchTab('tab-docs')">📐 Editor arc42 & PDF</button>
+      <button class="btn" id="btn-rescan" data-i18n="btnRescan" onclick="rescanRepo(false)">🔄 Rescan Code</button>
+      <button class="btn" data-i18n="btnOpenFolder" onclick="rescanRepo(true)">📂 Open Folder</button>
+      <button class="btn btn-primary" data-i18n="btnArc42Pdf" onclick="switchTab('tab-docs')">📐 arc42 Editor & PDF</button>
     </div>
   </header>
 
   <!-- NAVIGATION TABS -->
   <nav class="tabs-bar">
-    <button class="tab-btn active" data-tab="tab-graph" onclick="switchTab('tab-graph')">🗺️ 1. Arquitetura C4 & Grafo Geral</button>
-    <button class="tab-btn" data-tab="tab-db" onclick="switchTab('tab-db')">🗄️ 2. Banco de Dados (DER / C4-L4)</button>
-    <button class="tab-btn" data-tab="tab-oop" onclick="switchTab('tab-oop')">🧬 3. Classes & Encapsulamento (UML / C4-L4)</button>
-    <button class="tab-btn" data-tab="tab-ui" onclick="switchTab('tab-ui')">🧩 4. Reuso de Componentes & Telas</button>
-    <button class="tab-btn" data-tab="tab-docs" onclick="switchTab('tab-docs')">📐 5. Documentação arc42 (.md) & PDF</button>
-    <button class="tab-btn" data-tab="tab-audit" onclick="switchTab('tab-audit')">🛡️ 6. Validação Humana & Alertas IA</button>
+    <button class="tab-btn active" data-tab="tab-graph" data-i18n="tabGraph" onclick="switchTab('tab-graph')">🗺️ 1. C4 Architecture & Dependency Graph</button>
+    <button class="tab-btn" data-tab="tab-db" data-i18n="tabDb" onclick="switchTab('tab-db')">🗄️ 2. Database (ERD / C4-L4)</button>
+    <button class="tab-btn" data-tab="tab-oop" data-i18n="tabOop" onclick="switchTab('tab-oop')">🧬 3. Classes & Encapsulation (UML / C4-L4)</button>
+    <button class="tab-btn" data-tab="tab-ui" data-i18n="tabUi" onclick="switchTab('tab-ui')">🧩 4. UI Component Reuse & Screens</button>
+    <button class="tab-btn" data-tab="tab-docs" data-i18n="tabDocs" onclick="switchTab('tab-docs')">📐 5. arc42 Documentation (.md) & PDF</button>
+    <button class="tab-btn" data-tab="tab-audit" data-i18n="tabAudit" onclick="switchTab('tab-audit')">🛡️ 6. Human Validation & AI Audit</button>
   </nav>
 
   <!-- MAIN CONTENT -->
@@ -49,18 +53,18 @@
         <div class="graph-canvas-wrap" id="graph-container">
           <div class="graph-toolbar">
             <div class="toolbar-group">
-              <label style="font-size:12px; color:var(--text-muted); font-weight:700;">Nível C4 / Visão:</label>
+              <label style="font-size:12px; color:var(--text-muted); font-weight:700;" data-i18n="c4LevelLabel">C4 Level / View:</label>
               <select id="arch-mode-select" class="select-dropdown" onchange="setArchMode(this.value)">
-                <option value="c1">🗺️ C1: Contexto do Sistema (System Context)</option>
-                <option value="c2" selected>📦 C2: Contêineres (Containers)</option>
-                <option value="c3">🧩 C3: Componentes Internos (Components)</option>
-                <option value="graph">🕸️ Grafo Geral Completo (Todas as Camadas)</option>
+                <option value="c1" data-i18n="c4Opt1">🗺️ C1: System Context</option>
+                <option value="c2" selected data-i18n="c4Opt2">📦 C2: Containers</option>
+                <option value="c3" data-i18n="c4Opt3">🧩 C3: Internal Components</option>
+                <option value="graph" data-i18n="c4OptGraph">🕸️ Full Dependency Graph (All Layers)</option>
               </select>
 
               <select id="c3-container-select" class="select-dropdown" style="display:none;" onchange="setArchMode('c3', this.value)">
-                <option value="all">Contêiner: Todos os Componentes</option>
-                <option value="webapp">Contêiner: Web Application (Frontend UI)</option>
-                <option value="backend">Contêiner: Domain & Application Services</option>
+                <option value="all" data-i18n="c3All">Container: All Components</option>
+                <option value="webapp" data-i18n="c3Webapp">Container: Web Application (Frontend UI)</option>
+                <option value="backend" data-i18n="c3Backend">Container: Domain & Application Services</option>
               </select>
 
               <div class="c4-breadcrumb" id="c4-breadcrumb"></div>
@@ -75,9 +79,9 @@
             </div>
 
             <div class="toolbar-group">
-              <button class="btn" onclick="resetGraphZoom()">🎯 Centralizar</button>
-              <button class="btn" onclick="resetNodeLayout()">🔀 Reorganizar Nós</button>
-              <button class="btn btn-emerald" onclick="injectC4IntoArc42Docs()" title="Gera os diagramas C4 em Mermaid e insere nos Capítulos 03 e 05 do arc42">📐 Enviar C4 para arc42 (Aba 5)</button>
+              <button class="btn" data-i18n="btnCenter" onclick="resetGraphZoom()">🎯 Center</button>
+              <button class="btn" data-i18n="btnLayout" onclick="resetNodeLayout()">🔀 Reset Layout</button>
+              <button class="btn btn-emerald" data-i18n="btnSendC4" onclick="injectC4IntoArc42Docs()">📐 Send C4 to arc42 (Tab 5)</button>
             </div>
           </div>
 
@@ -111,8 +115,8 @@
       <div class="grid-container" id="db-scroll-container">
         <div class="section-header">
           <div>
-            <h2>🗄️ Modelo de Dados & Relacionamentos (Banco de Dados / C4 Nível 4)</h2>
-            <p>Tabelas extraídas de Prisma, SQL, Drizzle, TypeORM, JPA e SQLAlchemy com chaves primárias, estrangeiras e cardinalidade.</p>
+            <h2 data-i18n="dbHeader">🗄️ Data Model & Relationships (Database / C4 Level 4)</h2>
+            <p data-i18n="dbSub">Tables extracted from Prisma, SQL, Drizzle, TypeORM, JPA and SQLAlchemy with PK/FK and cardinality.</p>
           </div>
 
           <div class="oop-controls-bar">
@@ -153,8 +157,8 @@
       <div class="grid-container" id="oop-scroll-container">
         <div class="section-header">
           <div>
-            <h2>🧬 Classes, Interfaces, Herança & Encapsulamento (UML / C4 Nível 4)</h2>
-            <p>Rastreamento de orientação a objetos (<code>extends</code>, <code>implements</code>, composição) e visibilidade de membros (<code>+ public</code>, <code># protected</code>, <code>- private</code>).</p>
+            <h2 data-i18n="oopHeader">🧬 Classes, Interfaces, Inheritance & Encapsulation (UML / C4 Level 4)</h2>
+            <p data-i18n="oopSub">Object-oriented tracking (extends, implements, composition) and member visibility (+ public, # protected, - private).</p>
           </div>
 
           <div class="oop-controls-bar">
@@ -195,8 +199,8 @@
       <div class="grid-container">
         <div class="section-header">
           <div>
-            <h2>🧩 Mapa de Reuso de Componentes & Telas</h2>
-            <p>Visualize onde cada componente foi criado e exatamente em quais telas/páginas ele está sendo reutilizado.</p>
+            <h2 data-i18n="uiHeader">🧩 UI Component & Screen Reuse Map</h2>
+            <p data-i18n="uiSub">See where each component is defined and exactly which screens reuse it.</p>
           </div>
         </div>
         <div class="cards-grid" id="ui-cards-grid"></div>
@@ -252,38 +256,38 @@
       <div class="grid-container">
         <div class="section-header" style="flex-wrap:wrap; gap:12px;">
           <div>
-            <h2>🛡️ Governança, Auditoria & Gerador de Prompt LLM</h2>
-            <p>Selecione os alertas abaixo para gerar um prompt estruturado de refatoração segura para qualquer IA (ou baixe o <code>refactor-manifest.json</code> para uso com <code>repo-refactor</code>).</p>
+            <h2 data-i18n="auditHeader">🛡️ Governance, Dual-Axis Audit & LLM Prompt Builder</h2>
+            <p data-i18n="auditSub">Select findings below to generate a structured safe-refactoring prompt for any LLM (or download refactor-manifest.json for repo-refactor).</p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-            <span id="audit-selected-count" class="badge badge-screen">0 selecionado(s)</span>
-            <button class="btn btn-primary" onclick="openRefactorPromptPanel()">🤖 Gerar Prompt LLM (Selecionados)</button>
-            <button class="btn btn-emerald" onclick="downloadRefactorManifestJson()">📦 Baixar refactor-manifest.json</button>
+            <span id="audit-selected-count" class="badge badge-screen">0 selected</span>
+            <button class="btn btn-primary" data-i18n="btnGenPrompt" onclick="openRefactorPromptPanel()">🤖 Generate LLM Prompt (Selected)</button>
+            <button class="btn btn-emerald" data-i18n="btnDownloadManifest" onclick="downloadRefactorManifestJson()">📦 Download refactor-manifest.json</button>
           </div>
         </div>
 
         <div id="audit-selection-toolbar" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:14px; padding:10px 12px; background:var(--bg-card); border:1px solid var(--border); border-radius:10px;">
-          <span style="font-size:12px; color:var(--text-muted); font-weight:600; margin-right:4px;">Seleção rápida:</span>
-          <button class="btn" onclick="selectFindingsPreset('errors')">❌ Erros</button>
-          <button class="btn" onclick="selectFindingsPreset('warnings')">⚠️ Avisos</button>
-          <button class="btn" onclick="selectFindingsPreset('wave0')">W0 Higiene</button>
-          <button class="btn" onclick="selectFindingsPreset('wave1')">W1 Contenção</button>
-          <button class="btn" onclick="selectFindingsPreset('wave2')">W2 Decomposição</button>
-          <button class="btn" onclick="selectFindingsPreset('wave3')">W3 Design OOP</button>
-          <button class="btn" onclick="selectFindingsPreset('all')">Selecionar Todos</button>
-          <button class="btn" onclick="selectFindingsPreset('none')">Limpar</button>
+          <span style="font-size:12px; color:var(--text-muted); font-weight:600; margin-right:4px;" data-i18n="quickSelectLabel">Quick select:</span>
+          <button class="btn" data-i18n="qsErrors" onclick="selectFindingsPreset('errors')">❌ Errors</button>
+          <button class="btn" data-i18n="qsWarnings" onclick="selectFindingsPreset('warnings')">⚠️ Warnings</button>
+          <button class="btn" data-i18n="qsW0" onclick="selectFindingsPreset('wave0')">W0 Hygiene</button>
+          <button class="btn" data-i18n="qsW1" onclick="selectFindingsPreset('wave1')">W1 Containment</button>
+          <button class="btn" data-i18n="qsW2" onclick="selectFindingsPreset('wave2')">W2 Decomposition</button>
+          <button class="btn" data-i18n="qsW3" onclick="selectFindingsPreset('wave3')">W3 OOP Design</button>
+          <button class="btn" data-i18n="qsAll" onclick="selectFindingsPreset('all')">Select All</button>
+          <button class="btn" data-i18n="qsClear" onclick="selectFindingsPreset('none')">Clear</button>
         </div>
 
         <div id="refactor-prompt-panel" class="entity-card" style="display:none; margin-bottom:16px; border-top:3px solid var(--accent-blue);">
           <div class="entity-card-header" style="flex-wrap:wrap; gap:8px;">
             <div>
-              <strong>🤖 Prompt Estruturado para LLM (Pronto para Colar)</strong>
-              <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Inclui ondas de risco, raio de explosão (callers), cobertura de testes e regras de autonomia segura.</div>
+              <strong data-i18n="promptPanelTitle">🤖 Structured LLM Refactoring Prompt (Ready to Paste)</strong>
+              <div style="font-size:11px; color:var(--text-muted); margin-top:2px;" data-i18n="promptPanelSub">Includes risk waves, blast radius (callers), test coverage, and safe autonomy boundaries.</div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button class="btn btn-primary" id="btn-copy-llm-prompt" onclick="copyRefactorPrompt()">📋 Copiar Prompt</button>
-              <button class="btn btn-emerald" onclick="downloadRefactorPromptMd()">⬇️ Baixar Prompt (.md)</button>
-              <button class="btn" onclick="closeRefactorPromptPanel()">✕ Fechar</button>
+              <button class="btn btn-primary" id="btn-copy-llm-prompt" data-i18n="btnCopyPrompt" onclick="copyRefactorPrompt()">📋 Copy Prompt</button>
+              <button class="btn btn-emerald" data-i18n="btnDownloadPrompt" onclick="downloadRefactorPromptMd()">⬇️ Download Prompt (.md)</button>
+              <button class="btn" data-i18n="btnClose" onclick="closeRefactorPromptPanel()">✕ Close</button>
             </div>
           </div>
           <div class="entity-card-body">
@@ -299,6 +303,7 @@
 
   <!-- MODULAR SCRIPTS (100% compatible with both file:// and http://) -->
   <script src="./arch-data.js"></script>
+  <script src="./i18n.js"></script>
   <script src="./svg-engine.js"></script>
   <script src="./c4-engine.js"></script>
   <script src="./browser-scanner.js"></script>

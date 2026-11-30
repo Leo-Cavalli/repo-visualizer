@@ -133,9 +133,30 @@ function resolveBoundaryRect(boundaryId, memberNodes, posMap, halfW, halfH) {
   return rect;
 }
 
+function uiT(key) {
+  return window.RepoVisualizerI18n ? window.RepoVisualizerI18n.t(key) : key;
+}
+
+function setDashboardLang(lang) {
+  if (window.RepoVisualizerI18n) {
+    window.RepoVisualizerI18n.setLang(lang);
+    window.RepoVisualizerI18n.applyDomTranslations(lang);
+  }
+  renderKPIs();
+  renderGraph();
+  renderAuditTab();
+  const panel = document.getElementById('refactor-prompt-panel');
+  if (panel && panel.style.display !== 'none') {
+    refreshRefactorPromptOutput();
+  }
+}
+
 function initDashboard() {
   const { summary } = state.data;
-  document.getElementById('repo-title').textContent = `Repo Visualizer — ${summary.repoName || 'Repositório'}`;
+  if (window.RepoVisualizerI18n) {
+    window.RepoVisualizerI18n.applyDomTranslations();
+  }
+  document.getElementById('repo-title').textContent = `Repo Visualizer — ${summary.repoName || 'Repository'}`;
   document.getElementById('repo-path').textContent = summary.repoPath || '';
 
   renderKPIs();
@@ -155,16 +176,16 @@ function renderKPIs() {
   const c = state.data.summary.counts || {};
   const inc = state.data.summary.incremental;
   const incPill = inc
-    ? `<div class="kpi-pill" title="Motor Incremental @arch:status (Cache Hit vs Reanalisados)">⚡ Cache: <strong>${inc.cachedFiles}</strong> lidos / <strong>${inc.analyzedFiles}</strong> atua.</div>`
+    ? `<div class="kpi-pill" title="Incremental Engine @arch:status">⚡ ${escapeHtml(uiT('kpiCache'))}: <strong>${inc.cachedFiles}</strong> ${escapeHtml(uiT('kpiRead'))} / <strong>${inc.analyzedFiles}</strong> ${escapeHtml(uiT('kpiAnalyzed'))}</div>`
     : '';
   document.getElementById('kpi-strip').innerHTML = `
-    <div class="kpi-pill">🗄️ Tabelas DB: <strong>${c.tables || 0}</strong></div>
-    <div class="kpi-pill">🧬 Classes/Interfaces: <strong>${c.classes || 0}</strong></div>
-    <div class="kpi-pill">🖥️ Telas: <strong>${c.screens || 0}</strong></div>
-    <div class="kpi-pill">🧩 Componentes UI: <strong>${c.components || 0}</strong></div>
-    <div class="kpi-pill">⚡ Funções: <strong>${c.functions || 0}</strong></div>
-    <div class="kpi-pill">🔗 Conexões: <strong>${c.edges || 0}</strong></div>
-    <div class="kpi-pill">🛡️ Alertas: <strong>${c.findings || 0}</strong></div>
+    <div class="kpi-pill">🗄️ ${escapeHtml(uiT('kpiTables'))}: <strong>${c.tables || 0}</strong></div>
+    <div class="kpi-pill">🧬 ${escapeHtml(uiT('kpiClasses'))}: <strong>${c.classes || 0}</strong></div>
+    <div class="kpi-pill">🖥️ ${escapeHtml(uiT('kpiScreens'))}: <strong>${c.screens || 0}</strong></div>
+    <div class="kpi-pill">🧩 ${escapeHtml(uiT('kpiComponents'))}: <strong>${c.components || 0}</strong></div>
+    <div class="kpi-pill">⚡ ${escapeHtml(uiT('kpiFunctions'))}: <strong>${c.functions || 0}</strong></div>
+    <div class="kpi-pill">🔗 ${escapeHtml(uiT('kpiEdges'))}: <strong>${c.edges || 0}</strong></div>
+    <div class="kpi-pill">🛡️ ${escapeHtml(uiT('kpiFindings'))}: <strong>${c.findings || 0}</strong></div>
     ${incPill}
   `;
 }
@@ -1409,15 +1430,15 @@ function exportCurrentDocToPDF() {
 async function exportSelectedDocsToPDF() {
   const selected = getSelectedDocsList();
   if (selected.length === 0) {
-    alert('Selecione pelo menos 1 arquivo .md na barra lateral.');
+    alert(uiT('alertSelectOneDoc'));
     return;
   }
   switchTab('tab-docs');
   const previewEl = document.getElementById('md-editor-preview');
-  const repoName = (state.data.summary && state.data.summary.repoName) || 'Repositório';
+  const repoName = (state.data.summary && state.data.summary.repoName) || 'Repository';
   const consolidatedMd = [
-    `# Caderno Consolidado de Arquitetura (arc42 + C4) — ${repoName}`,
-    `**Capítulos consolidados (${selected.length}):** ${selected.map((d) => '`' + d.path + '`').join(', ')}`,
+    `# ${uiT('pdfBannerTitle')} — ${repoName}`,
+    `**${uiT('pdfChaptersLabel')} (${selected.length}):** ${selected.map((d) => '`' + d.path + '`').join(', ')}`,
     ...selected.map((d) => `\n\n---\n\n${d.content}`)
   ].join('\n\n');
 
@@ -1461,7 +1482,7 @@ function getActiveRefactorManifest() {
 
 function updateSelectedFindingsCounter() {
   const badge = document.getElementById('audit-selected-count');
-  if (badge) badge.textContent = `${state.selectedFindingIds.size} selecionado(s)`;
+  if (badge) badge.textContent = `${state.selectedFindingIds.size} ${uiT('selectedSuffix')}`;
 }
 
 function toggleFindingSelection(findingId, checked) {
@@ -1501,7 +1522,8 @@ function refreshRefactorPromptOutput() {
   if (!out || !window.RefactorPromptBuilder) return;
   const manifest = getActiveRefactorManifest();
   const selectedIds = Array.from(state.selectedFindingIds);
-  out.value = window.RefactorPromptBuilder.buildLlmPrompt(manifest, selectedIds);
+  const lang = window.RepoVisualizerI18n ? window.RepoVisualizerI18n.getLang() : 'en';
+  out.value = window.RefactorPromptBuilder.buildLlmPrompt(manifest, selectedIds, lang);
 }
 
 function openRefactorPromptPanel() {
@@ -1529,8 +1551,8 @@ async function copyRefactorPrompt() {
   try {
     await navigator.clipboard.writeText(out.value);
     if (btn) {
-      btn.textContent = '✅ Prompt Copiado!';
-      setTimeout(() => { btn.textContent = '📋 Copiar Prompt'; }, 2000);
+      btn.textContent = uiT('btnCopied');
+      setTimeout(() => { btn.textContent = uiT('btnCopyPrompt'); }, 2000);
     }
   } catch (e) {
     out.select();
@@ -1578,19 +1600,16 @@ function renderAuditTab() {
   const semanticFindings = findings.filter((f) => f.axis === 'semantic');
   updateSelectedFindingsCounter();
 
+  const checklistItems = uiT('checklistItems');
+  const checklistList = Array.isArray(checklistItems) ? checklistItems : [];
   const checklistCard = `
     <div class="entity-card" style="grid-column: 1 / -1;">
       <div class="entity-card-header">
-        <strong>✅ Checklist de Validação Humana sobre IA (Dual-Axis + Deep Modules)</strong>
-        <span class="badge badge-component">Governança</span>
+        <strong>${escapeHtml(uiT('checklistTitle'))}</strong>
+        <span class="badge badge-component">${escapeHtml(uiT('checklistBadge'))}</span>
       </div>
       <div class="entity-card-body">
-        <label style="display:flex; gap:8px; align-items:center;"><input type="checkbox"/> Os limites de Contexto (C1) e Contêineres (C2) refletem a arquitetura desejada?</label>
-        <label style="display:flex; gap:8px; align-items:center;"><input type="checkbox"/> Todas as tabelas novas possuem chaves estrangeiras no DER (Aba 2)?</label>
-        <label style="display:flex; gap:8px; align-items:center;"><input type="checkbox"/> Atributos sensíveis das classes estão encapsulados como <code>private</code>/<code>protected</code> no UML (Aba 3)?</label>
-        <label style="display:flex; gap:8px; align-items:center;"><input type="checkbox"/> As classes novas passam no <strong>Teste de Deleção (Deep Modules)</strong> sem criar wrappers rasos desnecessários?</label>
-        <label style="display:flex; gap:8px; align-items:center;"><input type="checkbox"/> Decisões difíceis de reverter com trade-offs reais foram registradas como ADR no arc42 (Cap. 09)?</label>
-        <label style="display:flex; gap:8px; align-items:center;"><input type="checkbox"/> Componentes de UI existentes foram reutilizados em vez de duplicados pela IA?</label>
+        ${checklistList.map((txt) => `<label style="display:flex; gap:8px; align-items:center;"><input type="checkbox"/> ${escapeHtml(txt)}</label>`).join('')}
       </div>
     </div>
   `;
@@ -1605,15 +1624,15 @@ function renderAuditTab() {
     const errs = items.filter((i) => i.severity === 'error').length;
     const warns = items.filter((i) => i.severity === 'warning').length;
     const infos = items.filter((i) => i.severity === 'info').length;
-    const statusText = errs > 0 ? `❌ ${errs} erro(s)` : warns > 0 ? `⚠️ ${warns} aviso(s)` : items.length > 0 ? `ℹ️ ${infos} info(s)` : '✅ 100% Saudável';
+    const statusText = errs > 0 ? `❌ ${errs}` : warns > 0 ? `⚠️ ${warns}` : items.length > 0 ? `ℹ️ ${infos}` : uiT('statusHealthy');
 
     const itemsHtml = items.length === 0
-      ? `<div style="padding:12px; color:#34d399; font-size:13px;">🎉 Nenhum apontamento detectado neste eixo!</div>`
+      ? `<div style="padding:12px; color:#34d399; font-size:13px;">${escapeHtml(uiT('axisEmpty'))}</div>`
       : items.map((f) => {
           const checked = state.selectedFindingIds.has(f.id) ? 'checked' : '';
           const zColor = (f.autonomy && zoneColors[f.autonomy.zone]) || '#94a3b8';
           const blastCount = f.blastRadius ? f.blastRadius.inDegree : 0;
-          const covLabel = f.blastRadius && f.blastRadius.hasTestCoverage ? '🧪 Com teste' : '⚠️ Sem teste';
+          const covLabel = f.blastRadius && f.blastRadius.hasTestCoverage ? uiT('hasTestLabel') : uiT('noTestLabel');
           return `
             <div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px;">
               <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:4px;">
@@ -1622,13 +1641,13 @@ function renderAuditTab() {
                   <span><strong>${f.severity === 'error' ? '❌' : f.severity === 'warning' ? '⚠️' : 'ℹ️'} ${escapeHtml(f.category)}: ${escapeHtml(f.target)}</strong></span>
                 </label>
                 <div style="display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end;">
-                  <span class="badge badge-screen" title="Onda de Risco">${escapeHtml(f.waveId || 'W0')}</span>
+                  <span class="badge badge-screen">${escapeHtml(f.waveId || 'W0')}</span>
                   <span class="badge" style="border:1px solid ${zColor}; color:${zColor};" title="${escapeHtml((f.autonomy && f.autonomy.reason) || '')}">${escapeHtml((f.autonomy && f.autonomy.zone) || 'GREEN')}</span>
                   <span class="badge ${f.severity === 'error' ? 'badge-db' : 'badge-class'}">${escapeHtml(f.severity.toUpperCase())}</span>
                 </div>
               </div>
               <div class="file-loc" style="margin-bottom:4px; padding-left:22px;">
-                📍 ${escapeHtml(f.file)}:${f.line} · 💥 Blast Radius: <strong>${blastCount}</strong> consumidor(es) · ${covLabel}
+                📍 ${escapeHtml(f.file)}:${f.line} · 💥 ${escapeHtml(uiT('blastRadiusLabel'))}: <strong>${blastCount}</strong> ${escapeHtml(uiT('consumersLabel'))} · ${escapeHtml(covLabel)}
               </div>
               <p style="font-size:12.5px; color:var(--text-muted); margin:0; padding-left:22px;">${escapeHtml(f.message)}</p>
             </div>
@@ -1639,10 +1658,10 @@ function renderAuditTab() {
       <div class="entity-card" style="border-top: 3px solid ${badgeColor};">
         <div class="entity-card-header">
           <div>
-            <strong>${title}</strong>
-            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${subtitle}</div>
+            <strong>${escapeHtml(title)}</strong>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${escapeHtml(subtitle)}</div>
           </div>
-          <span class="badge badge-screen" style="white-space:nowrap;">${statusText}</span>
+          <span class="badge badge-screen" style="white-space:nowrap;">${escapeHtml(statusText)}</span>
         </div>
         <div class="entity-card-body">
           ${itemsHtml}
@@ -1652,15 +1671,15 @@ function renderAuditTab() {
   };
 
   const axis1Card = renderAxisBlock(
-    '🏛️ EIXO 1 — Saúde Estrutural',
-    'Clean Architecture, Camadas C3, Encapsulamento OOP, Deep Modules & Reuso UI (Placar Isolado)',
+    uiT('axis1Title'),
+    uiT('axis1Sub'),
     '#f59e0b',
     structuralFindings
   );
 
   const axis2Card = renderAxisBlock(
-    '🏷️ EIXO 2 — Aderência Semântica (@arch)',
-    'Fidelidade entre as tags @arch:* (repo-builder) e o código real (Role Drift & Cobertura)',
+    uiT('axis2Title'),
+    uiT('axis2Sub'),
     '#38bdf8',
     semanticFindings
   );
