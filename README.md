@@ -86,13 +86,14 @@ node ~/.agents/skills/repo-visualizer/scripts/analyze_repo.cjs /path/to/repo --l
 
 ---
 
-## 🤝 The 4-Skill Ecosystem
+## 🤝 The 5-Skill Ecosystem
 
 Works **100% standalone** on any codebase, or combined with:
-1. **[`repo-architect`](https://github.com/Leo-Cavalli/repo-architect)** — Preventive Clean Architecture, Deep Modules & `.arch-fitness.json`
+1. **[`repo-architect`](https://github.com/Leo-Cavalli/repo-architect)** — Preventive Clean Architecture, Deep Modules, `.arch-fitness.json`, `i18n` & `Security by Design`
 2. **[`repo-builder`](https://github.com/Leo-Cavalli/repo-builder)** — Write-time `@arch:*` annotations for up to 90% token savings
 3. **`repo-visualizer`** — Bilingual Visual Dashboard + Standalone LLM Prompt Builder
 4. **[`repo-refactor`](https://github.com/Leo-Cavalli/repo-refactor)** — On-demand surgical safe refactoring consuming `refactor-manifest.json`
+5. **[`repo-security`](https://github.com/Leo-Cavalli/repo-security)** — On-demand autonomous OWASP Web/LLM/Supply-Chain auditor & STRIDE Threat Modeling
 
 ---
 
